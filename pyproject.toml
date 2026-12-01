@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "buoyancy-potential-energy"
+version = "0.1.0"
+description = "Compute buoyancy potential energy and barrier layer insulation from ocean profiles."
+readme = "README.md"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+dependencies = [
+    "gsw",
+    "matplotlib>=3.6",
+    "mldmtd",
+    "numpy",
+    "pandas",
+    "scipy",
+]
+
+[project.urls]
+Repository = "https://github.com/romeroqe/buoyancy_potential_energy"
+
+[tool.setuptools]
+packages = ["buoyancy_potential_energy"]
+package-dir = {buoyancy_potential_energy = "scripts/python"}

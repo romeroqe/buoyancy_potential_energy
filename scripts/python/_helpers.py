@@ -1,5 +1,8 @@
+import os
+
 import gsw
 import numpy as np
+import pandas as pd
 
 def compute_ild_mld(p, SA, CT, lat, dT=0.2):
     """
@@ -84,3 +87,10 @@ def compute_ild_mld(p, SA, CT, lat, dT=0.2):
         mld_at_bottom = True
 
     return ild_z, mld_z, ild_p, mld_p, ild_at_bottom, mld_at_bottom
+
+
+def load_profile(data):
+    if isinstance(data, pd.DataFrame):
+        return data
+    from mldmtd import getProfileDataFromArgoNc
+    return getProfileDataFromArgoNc(os.fspath(data))

@@ -3,7 +3,11 @@ import gsw
 import numpy as np
 import pandas as pd
 from scipy import interpolate
-from _helpers import compute_ild_mld
+
+if __package__:
+    from ._helpers import compute_ild_mld, load_profile
+else:  # Direct import with scripts/python on sys.path
+    from _helpers import compute_ild_mld, load_profile
 
 def buoyancy_potential_energy(p, SA, CT, Peq, interp=True):
     """
@@ -112,12 +116,6 @@ def buoyancy_potential_energy_approx(rho, z, zint):
 
 	return BPE, z
 
-def _load_profile(data):
-    if isinstance(data, pd.DataFrame):
-        return data
-    from mldmtd import getProfileDataFromArgoNc
-    return getProfileDataFromArgoNc(os.fspath(data))
-
 def barrier_layer_insulation(data, approx=False, per_mass=False):
     """
     Barrier Layer Insulation (BLI) from the Buoyancy Potential Energy (BPE) profile
@@ -157,7 +155,7 @@ def barrier_layer_insulation(data, approx=False, per_mass=False):
         results = [barrier_layer_insulation(d, approx=approx, per_mass=per_mass) for d in data]
         return tuple([r[i] for r in results] for i in range(6))
 
-    *values, profile = _barrier_layer_insulation(_load_profile(data), approx, per_mass)
+    *values, profile = _barrier_layer_insulation(load_profile(data), approx, per_mass)
     profile.attrs["bpe_units"] = "J kg-1" if per_mass else "J m-3"
     return (*values, profile)
 

@@ -7,7 +7,18 @@
 Script in Matlab and Python that quantifies the buoyancy potential energy required for a water parcel in hydrostatic equilibrium to be vertically displaced from a specific reference height. Input data and a demonstration for reproducing the figures in the manuscript are included.
 
 ## Demo
-To view the demostration, go to the notebooks from  `demo/demo.ipynb` and run it.
+The demonstrations are Jupyter notebooks in the [`demo/`](demo/) folder. To run them:
+
+1. Go to the `demo/` folder and open any of the notebooks listed below.
+2. Run the cells in order. The notebooks use relative paths (`../scripts/python` for the functions and `data/` for the input profiles), so they must be run with `demo/` as the working directory.
+
+Notebooks:
+
+- [`demo/demo.ipynb`](demo/demo.ipynb): profiles of barrier layers in the Pacific and Southern Oceans. Reproduces the figure of the manuscript and shows BPE and BLI per unit mass (`per_mass=True`).
+- [`demo/demo2.ipynb`](demo/demo2.ipynb): accurate (TEOS-10) vs. approximate (σ₀-based, `approx=True`) BPE formulations for the same barrier layer profile.
+- [`demo/demo3.ipynb`](demo/demo3.ipynb): processing several `.nc` files at once and customizing the figures with `plot_bli` (passing results directly, `nrows`/`ncols` layout and `figsize`).
+
+The input profiles used by the notebooks are in [`demo/data/`](demo/data/).
 
 ## How to cite
 

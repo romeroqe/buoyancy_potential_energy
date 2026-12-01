@@ -140,9 +140,9 @@ def plot_bli(df, blt=None, mld=None, ild=None, nrows=None, ncols=None, title=Non
                 a.tick_params(axis="x", colors=c)
 
         if np.isfinite(m):
-            top.axhline(m, c="black", lw=1, label="MLD")
+            top.axhline(m, c="black", lw=1, label="MLD = {:.0f} m".format(m))
         if np.isfinite(i):
-            top.axhline(i, c="red", lw=1, label="ILD")
+            top.axhline(i, c="red", lw=1, label="ILD = {:.0f} m".format(i))
 
         h1, l1 = ax.get_legend_handles_labels()
         h2, l2 = top.get_legend_handles_labels()

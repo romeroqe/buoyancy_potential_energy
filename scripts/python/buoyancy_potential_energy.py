@@ -116,7 +116,7 @@ def buoyancy_potential_energy_approx(rho, z, zint):
 
 	return BPE, z
 
-def barrier_layer_insulation(data, approx=False, per_mass=False):
+def barrier_layer_insulation(data, approx=False, per_mass=False, reference_depth=10.0, min_blt=5.0):
     """
     Barrier Layer Insulation (BLI) from the Buoyancy Potential Energy (BPE) profile
 
@@ -128,6 +128,10 @@ def barrier_layer_insulation(data, approx=False, per_mass=False):
             otherwise with the accurate formulation (buoyancy_potential_energy) (default False)
     per_mass: If True, BPE and BLI are given per unit mass (J kg-1) instead of per unit volume (J m-3).
               Only available for the accurate formulation (default False)
+    reference_depth: Reference depth for the ILD and MLD thresholds (m, positive down, default 10).
+                     For a list of profiles, the same depth is used for each profile.
+    min_blt: Minimum barrier layer thickness (m, inclusive, default 5).
+             Set to 0 to include any positive thickness.
 
     Returns
     -------
@@ -144,22 +148,29 @@ def barrier_layer_insulation(data, approx=False, per_mass=False):
     -----
     The ILD is used as the equilibrium position of the parcel. ILD and MLD are computed with compute_ild_mld.
     blt, bli and bli_dens_rate are NaN when the ILD or MLD can't be determined, when they correspond to
-    the deepest level, or when the barrier layer is thinner than 5 m. All outputs are NaN for an empty profile
+    the deepest level, or when ILD - MLD is nonpositive or below min_blt. All outputs are NaN for an empty profile
     (e.g., an .nc file that can't be read).
     Only the first profile of each .nc file is used (mldmtd.getProfileDataFromArgoNc).
     The units of bpe are stored in profile.attrs["bpe_units"], and plot_bli uses them to label the BPE axis.
     """
     if approx and per_mass:
         raise ValueError("per_mass is only available for the accurate formulation (approx=False)")
+    if not np.isfinite(min_blt) or min_blt < 0:
+        raise ValueError("min_blt must be finite and nonnegative")
     if isinstance(data, (list, tuple)):
-        results = [barrier_layer_insulation(d, approx=approx, per_mass=per_mass) for d in data]
+        results = [
+            barrier_layer_insulation(
+                d, approx=approx, per_mass=per_mass, reference_depth=reference_depth, min_blt=min_blt
+            )
+            for d in data
+        ]
         return tuple([r[i] for r in results] for i in range(6))
 
-    *values, profile = _barrier_layer_insulation(load_profile(data), approx, per_mass)
+    *values, profile = _barrier_layer_insulation(load_profile(data), approx, per_mass, reference_depth, min_blt)
     profile.attrs["bpe_units"] = "J kg-1" if per_mass else "J m-3"
     return (*values, profile)
 
-def _barrier_layer_insulation(df, approx, per_mass):
+def _barrier_layer_insulation(df, approx, per_mass, reference_depth, min_blt):
     if df.empty:
         profile = pd.DataFrame(columns=["pres", "rho", "z", "bpe"], dtype=float)
         return np.nan, np.nan, np.nan, np.nan, np.nan, profile
@@ -169,13 +180,11 @@ def _barrier_layer_insulation(df, approx, per_mass):
     profile["z"] = -gsw.z_from_p(profile.pres, profile.latitude.values[0])
 
     ild, mld, ild_p, mld_p, ild_at_bottom, mld_at_bottom = compute_ild_mld(
-        profile.pres, profile.asal, profile.ctemp, profile.latitude.values[0]
+        profile.pres, profile.asal, profile.ctemp, profile.latitude.values[0], reference_depth=reference_depth
     )
 
-    if np.isnan(ild) or ild_at_bottom:
-        profile["bpe"] = np.nan
-        return mld, ild, np.nan, np.nan, np.nan, profile
-    if np.isnan(mld) or mld_at_bottom or ild - mld < 5:
+    blt = ild - mld
+    if np.isnan(blt) or ild_at_bottom or mld_at_bottom or blt <= 0 or blt < min_blt:
         profile["bpe"] = np.nan
         return mld, ild, np.nan, np.nan, np.nan, profile
 
@@ -210,7 +219,6 @@ def _barrier_layer_insulation(df, approx, per_mass):
         )
         profile["bpe"] = bpe_mass if per_mass else bpe_volume
 
-    blt = ild - mld
     bli = profile.bpe.values[i_mld]
     bli_dens_rate = bli / blt
 

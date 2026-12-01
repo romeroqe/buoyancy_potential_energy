@@ -17,6 +17,9 @@ from buoyancy_potential_energy import barrier_layer_insulation
 from buoyancy_potential_energy.plotting import plot_bli
 ```
 
+In `barrier_layer_insulation`, use `reference_depth` to change the reference depth (default 10 m)
+or `min_blt` to change the minimum barrier layer thickness (default 5 m).
+
 ## Demo
 The demonstrations are Jupyter notebooks in the [`demo/`](demo/) folder. To run them:
 

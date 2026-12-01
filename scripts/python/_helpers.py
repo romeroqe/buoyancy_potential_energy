@@ -4,7 +4,7 @@ import gsw
 import numpy as np
 import pandas as pd
 
-def compute_ild_mld(p, SA, CT, lat, dT=0.2):
+def compute_ild_mld(p, SA, CT, lat, dT=0.2, reference_depth=10.0):
     """
     Compute isothermal layer depth (ILD) and mixed layer depth (MLD)
 
@@ -14,7 +14,9 @@ def compute_ild_mld(p, SA, CT, lat, dT=0.2):
     SA: Absolute Salinity (g kg-1)
     CT: Conservative Temperature (°C)
     lat: Latitude (decimal degrees)
-    dT: Temperature threshold relative to 10 m reference depth (°C, default 0.2)
+    dT: Temperature threshold relative to the reference depth (°C, default 0.2)
+    reference_depth: Depth at which CT and SA are interpolated (m, positive down, default 10).
+                     ILD and MLD are NaN if the profile does not span this depth.
 
     Returns
     -------
@@ -36,14 +38,14 @@ def compute_ild_mld(p, SA, CT, lat, dT=0.2):
 
     z = -gsw.z_from_p(p, lat)
 
-    if z.min() > 10 or z.max() < 10:
+    if not z.min() <= reference_depth <= z.max():
         return np.nan, np.nan, np.nan, np.nan, False, False
 
-    T10 = np.interp(10, z, CT)
-    S10 = np.interp(10, z, SA)
+    T_ref = np.interp(reference_depth, z, CT)
+    S_ref = np.interp(reference_depth, z, SA)
 
     # ILD
-    T_threshold = T10 - dT
+    T_threshold = T_ref - dT
     fT = CT - T_threshold
 
     ild_z = np.nan
@@ -64,11 +66,8 @@ def compute_ild_mld(p, SA, CT, lat, dT=0.2):
 
     # MLD
     sigma = gsw.sigma0(SA, CT)
-    sigma10 = gsw.sigma0(S10, T10)
-    sigma_ref = gsw.sigma0(S10, T10 - dT)
-
-    delta_sigma = sigma_ref - sigma10
-    fRho = (sigma - sigma10) - delta_sigma
+    sigma_threshold = gsw.sigma0(S_ref, T_threshold)
+    fRho = sigma - sigma_threshold
 
     mld_z = np.nan
     mld_p = np.nan

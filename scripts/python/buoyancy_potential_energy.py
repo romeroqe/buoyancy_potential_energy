@@ -1,6 +1,9 @@
+import os
 import gsw
 import numpy as np
+import pandas as pd
 from scipy import interpolate
+from _helpers import compute_ild_mld
 
 def buoyancy_potential_energy(p, SA, CT, Peq, interp=True):
     """
@@ -108,3 +111,109 @@ def buoyancy_potential_energy_approx(rho, z, zint):
 	BPE = (g*(z-zint)*rho_int)-(g*S)
 
 	return BPE, z
+
+def _load_profile(data):
+    if isinstance(data, pd.DataFrame):
+        return data
+    from mldmtd import getProfileDataFromArgoNc
+    return getProfileDataFromArgoNc(os.fspath(data))
+
+def barrier_layer_insulation(data, approx=False, per_mass=False):
+    """
+    Barrier Layer Insulation (BLI) from the Buoyancy Potential Energy (BPE) profile
+
+    Parameters
+    ----------
+    data: Profile as a DataFrame (with the columns pres, asal, ctemp and latitude), a path to an Argo .nc file,
+          or a list of DataFrames and/or paths
+    approx: If True, BPE is computed with the approximate formulation (buoyancy_potential_energy_approx),
+            otherwise with the accurate formulation (buoyancy_potential_energy) (default False)
+    per_mass: If True, BPE and BLI are given per unit mass (J kg-1) instead of per unit volume (J m-3).
+              Only available for the accurate formulation (default False)
+
+    Returns
+    -------
+    mld: Mixed layer depth (m)
+    ild: Isothermal layer depth (m)
+    blt: Barrier layer thickness, ILD - MLD (m)
+    bli: Barrier layer insulation, BPE at the MLD (J m-3, or J kg-1 if per_mass=True)
+    bli_dens_rate: BLI per meter of barrier layer, BLI / BLT (J m-4, or J kg-1 m-1 if per_mass=True)
+    profile: Profile (DataFrame) with the MLD and ILD levels inserted and the columns
+             rho (sigma-0, kg m-3), z (depth, m) and bpe (BPE profile)
+    If data is a list, each output is a list with one element per profile
+
+    Notes
+    -----
+    The ILD is used as the equilibrium position of the parcel. ILD and MLD are computed with compute_ild_mld.
+    blt, bli and bli_dens_rate are NaN when the ILD or MLD can't be determined, when they correspond to
+    the deepest level, or when the barrier layer is thinner than 5 m. All outputs are NaN for an empty profile
+    (e.g., an .nc file that can't be read).
+    Only the first profile of each .nc file is used (mldmtd.getProfileDataFromArgoNc).
+    The units of bpe are stored in profile.attrs["bpe_units"], and plot_bli uses them to label the BPE axis.
+    """
+    if approx and per_mass:
+        raise ValueError("per_mass is only available for the accurate formulation (approx=False)")
+    if isinstance(data, (list, tuple)):
+        results = [barrier_layer_insulation(d, approx=approx, per_mass=per_mass) for d in data]
+        return tuple([r[i] for r in results] for i in range(6))
+
+    *values, profile = _barrier_layer_insulation(_load_profile(data), approx, per_mass)
+    profile.attrs["bpe_units"] = "J kg-1" if per_mass else "J m-3"
+    return (*values, profile)
+
+def _barrier_layer_insulation(df, approx, per_mass):
+    if df.empty:
+        profile = pd.DataFrame(columns=["pres", "rho", "z", "bpe"], dtype=float)
+        return np.nan, np.nan, np.nan, np.nan, np.nan, profile
+
+    profile = df.sort_values("pres").reset_index(drop=True)
+    profile["rho"] = gsw.sigma0(profile.asal, profile.ctemp)
+    profile["z"] = -gsw.z_from_p(profile.pres, profile.latitude.values[0])
+
+    ild, mld, ild_p, mld_p, ild_at_bottom, mld_at_bottom = compute_ild_mld(
+        profile.pres, profile.asal, profile.ctemp, profile.latitude.values[0]
+    )
+
+    if np.isnan(ild) or ild_at_bottom:
+        profile["bpe"] = np.nan
+        return mld, ild, np.nan, np.nan, np.nan, profile
+    if np.isnan(mld) or mld_at_bottom or ild - mld < 5:
+        profile["bpe"] = np.nan
+        return mld, ild, np.nan, np.nan, np.nan, profile
+
+    for pz, zz in [(ild_p, ild), (mld_p, mld)]:
+        if not np.isclose(profile.pres.values, pz).any():
+            row = {
+                c: np.interp(pz, profile.pres, profile[c]) if pd.api.types.is_numeric_dtype(profile[c]) else profile[c].iloc[0]
+                for c in profile.columns
+            }
+            row["pres"] = pz
+            row["z"] = zz
+            profile = pd.concat([profile, pd.DataFrame([row])], ignore_index=True)
+    profile = profile.sort_values("pres").drop_duplicates(subset="pres", keep="first").reset_index(drop=True)
+
+    i_ild = np.argmin(np.abs(profile.pres.values - ild_p))
+    i_mld = np.argmin(np.abs(profile.pres.values - mld_p))
+
+    if approx:
+        bpe, _ = buoyancy_potential_energy_approx(
+            profile.rho.values[::-1],
+            -profile.z.values[::-1],
+            -profile.z.values[i_ild]
+        )
+        profile["bpe"] = bpe[::-1]
+    else:
+        bpe_mass, bpe_volume, _ = buoyancy_potential_energy(
+            profile.pres.values,
+            profile.asal.values,
+            profile.ctemp.values,
+            profile.pres.values[i_ild],
+            interp=False
+        )
+        profile["bpe"] = bpe_mass if per_mass else bpe_volume
+
+    blt = ild - mld
+    bli = profile.bpe.values[i_mld]
+    bli_dens_rate = bli / blt
+
+    return mld, ild, blt, bli, bli_dens_rate, profile
